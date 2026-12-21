@@ -1,0 +1,107 @@
+{
+  "manifestVersion": 2,
+  "id": "wplan-marks",
+  "name": "wplan marks",
+  "version": "0.1.0",
+  "description": "Check in and out at wplan.office.lan, see the work calendar, mark automatically on working days.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "marks",
+        "title": "wplan",
+        "icon": "calendar",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "wplan.checkIn",
+        "title": "wplan: Check in"
+      },
+      {
+        "id": "wplan.checkOut",
+        "title": "wplan: Check out"
+      },
+      {
+        "id": "wplan.status",
+        "title": "wplan: Status"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "next",
+        "text": "wplan",
+        "icon": "calendar",
+        "command": "wplan.status"
+      }
+    ],
+    "settings": [
+      {
+        "key": "login",
+        "title": "Login",
+        "description": "office.lan login without the domain. Set it with the password from the panel.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "autoEnabled",
+        "title": "Automatic marks",
+        "description": "Check in and out by itself on working days from the wplan calendar while Orca is open.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "startTime",
+        "title": "Check-in time",
+        "description": "HH:MM. The check-in lands at a random moment up to the spread later.",
+        "type": "string",
+        "default": "09:00"
+      },
+      {
+        "key": "workNorm",
+        "title": "Work norm",
+        "description": "HH:MM. Auto check-out happens only after this much work today in wplan, plus a random delay up to the spread.",
+        "type": "string",
+        "default": "08:30"
+      },
+      {
+        "key": "scheduleZone",
+        "title": "Time zone of the auto mark times",
+        "description": "local: this computer's clock. wplan: the time zone set in wplan.",
+        "type": "string",
+        "enum": ["local", "wplan"],
+        "enumLabels": ["This computer", "wplan time zone"],
+        "default": "local"
+      },
+      {
+        "key": "spreadMinutes",
+        "title": "Spread, minutes",
+        "type": "integer",
+        "default": 10,
+        "minimum": 0,
+        "maximum": 120
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}
