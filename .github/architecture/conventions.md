@@ -34,12 +34,16 @@ alignPlan(plan, intervals, ...)                  # on every state(), manual chec
   earliest = now + norm - worked
 
 tick (every 60 s, wplan only when due(now, plan, done) is set)
+  due: 'in' while not done and now >= inAt (even past outAt), then 'out' when now >= outAt
   not a working day            -> done in/out, log
   'out': replanOut -> recheckAt(now, worked, norm, spread)
          not reached           -> store new outAt, log "next attempt at", return
   button mismatch              -> mark action done; 'in' also aligns the plan to the real start
+  'in' and today has intervals -> same as a mismatch: a finished day offers Start again
   else                         -> markNow, notify
-  error                        -> failures++, give up after 3
+  'in' and !fitsDay(now, ...)  -> done in/out, log and notify: the check-out would fall past midnight
+  OfflineError (no answer)     -> retry next tick, log and notify once, failures unchanged
+  other error                  -> failures++, give up after 3
 ```
 
 `done` and `plan` are per local date; `plan.key` = `start|norm|spread|zone` — a settings change

@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { alignPlan, clockIn, due, duration, isWorkday, parseHm, planDay, recheckAt, wallToEpoch, worked } from './schedule'
+import { alignPlan, clockIn, due, duration, fitsDay, isWorkday, parseHm, planDay, recheckAt, wallToEpoch, worked } from './schedule'
 
 const NOON = new Date(2026, 11, 14, 12, 0, 0).getTime()
 const at = (h: number, m: number) => new Date(2026, 11, 14, h, m, 0).getTime()
@@ -37,14 +37,15 @@ test('a day started by hand counts the norm from the real start', () => {
   assert.equal(alignPlan(plan, [], null, NOON, 510, 10), plan)
 })
 
-test('check-in is due only between its time and check-out', () => {
+test('a missed check-in stays due, check-out follows it', () => {
   const plan = planDay(NOON, '09:00', '09:00', 0, null)!
   const none = { date: plan.date, in: false, out: false, failures: 0 }
   assert.equal(due(at(8, 59), plan, none), null)
   assert.equal(due(at(9, 0), plan, none), 'in')
   assert.equal(due(at(12, 0), plan, { ...none, in: true }), null)
-  assert.equal(due(at(18, 1), plan, none), 'out')
-  assert.equal(due(at(18, 1), plan, { ...none, out: true }), null)
+  assert.equal(due(at(23, 0), plan, none), 'in')
+  assert.equal(due(at(18, 1), plan, { ...none, in: true }), 'out')
+  assert.equal(due(at(18, 1), plan, { ...none, in: true, out: true }), null)
 })
 
 test('a working day is a listed day with no holiday and no absence', () => {
@@ -79,4 +80,10 @@ test('plans in the wplan zone when asked', () => {
   assert.equal(plan.date, '2026-12-14')
   assert.equal(plan.inAt, Date.UTC(2026, 11, 14, 5, 0))
   assert.equal(plan.outAt, Date.UTC(2026, 11, 14, 14, 0))
+})
+
+test('a day fits only when the norm and the spread end before midnight', () => {
+  assert.equal(fitsDay(at(15, 18), 510, 10, null), true)
+  assert.equal(fitsDay(at(15, 19), 510, 10, null), false)
+  assert.equal(fitsDay(Date.UTC(2026, 11, 14, 12, 0), 510, 10, 'Asia/Tbilisi'), false)
 })

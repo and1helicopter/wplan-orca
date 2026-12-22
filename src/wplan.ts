@@ -40,6 +40,9 @@ export class WplanError extends Error {
   }
 }
 
+/** The request got no answer: no network or VPN. */
+export class OfflineError extends Error {}
+
 export interface Session {
   cookies: Cookies
   saveCookies(cookies: Cookies): Promise<void>
@@ -122,7 +125,9 @@ export class WplanClient {
   }
 
   private async send(req: HttpRequest): Promise<HttpResponse> {
-    const res = await this.transport(req)
+    const res = await this.transport(req).catch((e: Error) => {
+      throw new OfflineError(e.message)
+    })
     if (res.setCookies.length > 0) {
       for (const line of res.setCookies) {
         const pair = line.split(';')[0]

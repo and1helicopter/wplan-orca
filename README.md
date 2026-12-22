@@ -22,8 +22,13 @@ working days while Orca is open.
   `personalAbsences` (wplan leaves vacation days out of the report), named in English (`vacation`,
   `sick`, `trip`, ...). The legend lists every mark; runs like `23-31: vacation` are listed below.
 - Auto marks happen only on a working day of the wplan calendar, only when the wplan button is in
-  the matching state, and each one shows a notification. A check-in is caught up until the
-  first check-out attempt; after three failures the mark is dropped for the day.
+  the matching state, and each one shows a notification.
+- A missed check-in (no network or VPN, Orca closed) is made as soon as possible on the same day, however
+  late, unless wplan already has an interval today. The norm is then counted from that moment.
+- No auto check-in when `now + norm + spread` passes midnight (after 15:19 for 08:30 and 10 min): it would
+  stay open overnight. A notification asks to check in by hand.
+- Without a network the mark is retried every minute and reported once; after three other failures it
+  is dropped for the day.
 - Requests are the same GraphQL calls the page makes (`/ru-RU/api/graphql`), with Firefox headers
   and the page's session cookie. The corporate CA is taken from the Windows certificate store.
 

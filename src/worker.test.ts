@@ -1,4 +1,5 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { localDate } from './schedule'
 import type { HttpRequest } from './wplan'
 import * as main from './worker'
 
@@ -72,4 +73,56 @@ test('a manual check-in with auto on counts the norm from that moment', async ()
   const outAt = (host.data().storage.plan as { outAt: number }).outAt
   assert.ok(Math.abs(outAt - (Date.now() + 8.5 * 3600_000 + 60_000)) < 5_000, String(new Date(outAt)))
   await worker.deactivate()
+})
+
+/** Runs the tick of activation with the start and the norm already behind, and returns what it did. */
+async function lateStart(day: { listed: boolean; intervals?: object[]; offline?: boolean; norm?: string }) {
+  const sent: string[] = []
+  const base = wplan(sent)
+  const reply = (data: object) => ({ status: 200, setCookies: [], body: JSON.stringify({ data }) })
+  main.useTransport(async (req) => {
+    if (day.offline) throw new Error('unreachable')
+    const op = req.body ? (JSON.parse(req.body).operationName as string) : ''
+    const date = localDate(Date.now())
+    if (op === 'PersonalReportDays') return reply({ personalReportDays: { data: day.listed ? [{ date }] : [] } })
+    if (op === 'PersonalIntervalsForDate') return reply({ personalIntervalsForDate: { intervals: day.intervals ?? [] } })
+    if (op === 'StartOrFinishButtonState') return reply({ startOrFinishDayButtonState: { isVisible: true, isStart: true } })
+    return base(req)
+  })
+  const host = mockHost({ settings: { ...settings, autoEnabled: true, startTime: '00:00', workNorm: day.norm ?? '00:01', spreadMinutes: 0 }, secrets: { password: 'p' } })
+  const worker = await mountWorker(main, { host })
+  for (let i = 0; i < 200 && !host.data().storage.log; i++) await new Promise((r) => setTimeout(r, 10))
+  await worker.deactivate()
+  const { log, done } = host.data().storage as { log: { text: string }[]; done?: { in: boolean; failures: number } }
+  return { marked: sent.includes('StartOrFinishDay'), log: log.map((l) => l.text).join('\n'), done }
+}
+
+test('a missed start is caught up on a working day, even after the check-out time', async () => {
+  const r = await lateStart({ listed: true })
+  assert.ok(r.marked)
+  assert.match(r.log, /Auto check-in at/)
+})
+
+test('no auto start on a day that is not working', async () => {
+  const r = await lateStart({ listed: false })
+  assert.ok(!r.marked)
+  assert.match(r.log, /Not a working day/)
+})
+
+test('no auto start over a day already worked', async () => {
+  const r = await lateStart({ listed: true, intervals: [{ id: 1, startTime: '2026-12-14T09:00:00', endTime: '2026-12-14T18:00:00' }] })
+  assert.ok(!r.marked)
+  assert.match(r.log, /already started/)
+})
+
+test('no auto start when the norm cannot end before midnight', async () => {
+  const r = await lateStart({ listed: true, norm: '23:59' })
+  assert.ok(!r.marked)
+  assert.match(r.log, /too late/)
+})
+
+test('no network does not use up the attempts', async () => {
+  const r = await lateStart({ listed: true, offline: true })
+  assert.match(r.log, /waits for wplan/)
+  assert.ok(!r.done?.in && !r.done?.failures)
 })

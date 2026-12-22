@@ -1,7 +1,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Day, Interval, LogEntry, State } from './protocol'
-import { alignPlan, dateIn, due, isWorkday, localDate, parseHm, planDay, recheckAt, worked, type Done, type Plan } from './schedule'
-import { httpsTransport, WplanClient, type Cookies, type Transport } from './wplan'
+import { alignPlan, dateIn, due, fitsDay, isWorkday, localDate, parseHm, planDay, recheckAt, worked, type Done, type Plan } from './schedule'
+import { httpsTransport, OfflineError, WplanClient, type Cookies, type Transport } from './wplan'
 
 const TICK_MS = 60_000
 const MAX_FAILURES = 3
@@ -34,6 +34,7 @@ function message(e: unknown): string {
 
 export default function activate(orca: OrcaWorkerApi): void {
   let busy = false
+  let waiting = ''
 
   const settings = async (): Promise<Settings> => {
     const s = await orca.settings.get()
@@ -212,14 +213,33 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
         const button = await client.buttonState()
         const wantStart = action === 'in'
-        if (!button.isVisible || button.isStart !== wantStart) {
+        // A finished day offers Start again, so any interval of today cancels the auto check-in.
+        const intervals = wantStart ? await client.intervals(today()) : []
+        if (intervals.length > 0 || !button.isVisible || button.isStart !== wantStart) {
           await orca.storage.set('done', { ...done, [action]: true })
-          if (wantStart) await syncPlan(s, plan, await client.intervals(today()))
-          await log(`Auto check-${action} skipped: wplan shows the day already ${button.isStart ? 'not started' : 'started'}`)
+          if (wantStart) await syncPlan(s, plan, intervals)
+          await log(`Auto check-${action} skipped: wplan shows the day already ${wantStart || !button.isStart ? 'started' : 'not started'}`)
+          return
+        }
+        const zone = s.scheduleZone === 'wplan' ? await wplanZone() : null
+        if (wantStart && !fitsDay(Date.now(), parseHm(s.workNorm) ?? 0, s.spreadMinutes, zone)) {
+          await orca.storage.set('done', { ...done, in: true, out: true })
+          const text = 'Auto check-in skipped: too late to work the norm before midnight, check in by hand'
+          await log(text, 'danger')
+          await notify('wplan', text)
           return
         }
         await markNow(wantStart, true)
       } catch (e) {
+        // No answer is not a failure: retry every tick until the network is back, report once.
+        if (e instanceof OfflineError) {
+          if (waiting !== `${today()} ${action}`) {
+            waiting = `${today()} ${action}`
+            await log(`Auto check-${action} waits for wplan: ${e.message}`, 'danger')
+            await notify('wplan: waiting for the network', e.message)
+          }
+          return
+        }
         const failures = done.failures + 1
         await orca.storage.set('done', { ...done, failures, [action]: failures >= MAX_FAILURES })
         await log(`Auto check-${action} failed (${failures}/${MAX_FAILURES}): ${message(e)}`, 'danger')
