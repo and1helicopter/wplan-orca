@@ -35,3 +35,10 @@ reality), 4 (no re-roll on refresh), 6 (see the panel), 7 (toggle on main panel)
 
 - Unknown whether `personalAbsences(startDate, endDate)` returns absences that start in the previous month.
 - No end-to-end worker test of the auto check-out re-check; covered by `recheckAt`/`alignPlan` tests.
+
+## 2026-12-22: auto check-in after the network comes back
+
+- Cause: offline errors used up the 3 attempts, and past `outAt` `due()` never returned `in` again.
+- Fix: `OfflineError` in `wplan.ts`, `due()` puts the missed `in` first, intervals of today cancel it.
+- `fitsDay` blocks a late auto check-in whose check-out would fall past midnight.
+- Verified with worker tests on a stubbed transport; not tried live with the VPN off.

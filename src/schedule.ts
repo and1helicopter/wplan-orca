@@ -63,6 +63,11 @@ export function recheckAt(now: number, workedMs: number, normMinutes: number, sp
   return left <= 0 ? null : now + left + MINUTE + Math.floor(random() * (spread * MINUTE + 1))
 }
 
+/** Whether a day started at `now` reaches its latest check-out attempt before midnight in `zone`. */
+export function fitsDay(now: number, normMinutes: number, spread: number, zone: string | null): boolean {
+  return dateIn(now + (normMinutes + spread + 1) * MINUTE, zone) === dateIn(now, zone)
+}
+
 /** The plan moved onto the real day in wplan: check-in at the first interval, check-out once the norm is worked. */
 export function alignPlan(plan: Plan, intervals: Interval[], zone: string | null, now: number, normMinutes: number, spread: number, random = Math.random): Plan {
   if (intervals.length === 0) return plan
@@ -75,11 +80,10 @@ export function alignPlan(plan: Plan, intervals: Interval[], zone: string | null
   return { ...plan, inAt, outAt: Math.max(earliest, now) + MINUTE + Math.floor(random() * (spread * MINUTE + 1)) }
 }
 
-/** Which mark is due now; check-in is only caught up before the first check-out attempt. */
+/** Which mark is due now; a missed check-in is caught up at any time of its day, before any check-out. */
 export function due(now: number, plan: Plan, done: Done): 'in' | 'out' | null {
-  if (now >= plan.outAt) return done.out ? null : 'out'
-  if (now >= plan.inAt) return done.in ? null : 'in'
-  return null
+  if (now >= plan.inAt && !done.in) return 'in'
+  return now >= plan.outAt && !done.out ? 'out' : null
 }
 
 /** Wall-clock time of `at` in `zone` as HH:MM; the machine's zone when `zone` is null. */

@@ -14,3 +14,5 @@
    live data; `orca plugin shot --scenario` may capture the whole window instead.
 7. **Vague UI wording from the owner** ("кнопка ауто маркс не отображается") meant a missing control on the
    main panel, not a rendering bug: put frequent toggles where the owner looks.
+8. **No network is not a failed attempt.** Three tries a minute apart burn out before the VPN is up;
+   only an answer from wplan counts against the limit, and a missed check-in stays due all day.
